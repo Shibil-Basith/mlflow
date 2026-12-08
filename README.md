@@ -1,4 +1,4 @@
-# 🌸 End-to-End Machine Learning with MLflow (Beginner Guide)
+# End-to-End Machine Learning with MLflow
 
 Welcome! This project shows how to train a Machine Learning model, save its results neatly, and turn it into a live web service that anyone can use.
 
