@@ -129,7 +129,10 @@ mlflow server \
   --host 0.0.0.0 \
   --port 5000 \
   --backend-store-uri sqlite:///mlflow.db \
-  --artifacts-destination ./artifacts
+  --artifacts-destination ./artifacts \
+  --allowed-hosts "*" \
+  --cors-allowed-origins "*"
+
 ```
 
 Keep this terminal running.
@@ -233,10 +236,12 @@ for item in models:
         mlflow.log_param("random_state", 42)
         mlflow.log_metric("accuracy", accuracy)
 
-        # Log the trained model as an artifact.
+        # Log the trained model as an artifact with trusted tree types and input schema.
         mlflow.sklearn.log_model(
             model,
-            name="model"
+            name="model",
+            input_example=X_train[:5],
+            skops_trusted_types=["sklearn.tree._tree.Tree"]
         )
 
         # Save the run details for comparison.
@@ -271,6 +276,7 @@ mlflow.register_model(
 )
 
 print("\nBest model registered successfully!")
+
 ```
 
 Run the training script:
