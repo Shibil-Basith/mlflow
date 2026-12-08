@@ -71,41 +71,111 @@ If you need a simple training script to log and register `IrisClassifier`, save 
 ```python
 import mlflow
 import mlflow.sklearn
+
 from sklearn.datasets import load_iris
-from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score
 
-# 1. Connect to the MLflow Tracking Server
+# Connect to the MLflow tracking server on this EC2 instance.
 mlflow.set_tracking_uri("http://127.0.0.1:5000")
-mlflow.set_experiment("Iris-Classification")
 
-# 2. Load data and split into train/test sets
+# Load the Iris dataset.
 iris = load_iris()
+X = iris.data
+y = iris.target
+
+# Use the same train/test split for both algorithms.
 X_train, X_test, y_train, y_test = train_test_split(
-    iris.data, iris.target, test_size=0.2, random_state=42
+    X,
+    y,
+    test_size=0.2,
+    random_state=42
 )
 
-# 3. Start an MLflow run to record everything
-with mlflow.start_run():
-    n_estimators = 100
-    model = RandomForestClassifier(n_estimators=n_estimators, random_state=42)
-    model.fit(X_train, y_train)
+# Define two models and two separate MLflow experiments.
+models = [
+    {
+        "experiment": "Iris-Logistic-Regression",
+        "name": "LogisticRegression",
+        "model": LogisticRegression(max_iter=500)
+    },
+    {
+        "experiment": "Iris-Random-Forest",
+        "name": "RandomForest",
+        "model": RandomForestClassifier(
+            n_estimators=100,
+            random_state=42
+        )
+    }
+]
 
-    # Calculate accuracy
-    predictions = model.predict(X_test)
-    accuracy = accuracy_score(y_test, predictions)
+results = []
 
-    # Log parameter, metric, and register the model
-    mlflow.log_param("n_estimators", n_estimators)
-    mlflow.log_metric("accuracy", accuracy)
-    mlflow.sklearn.log_model(
-        sk_model=model,
-        artifact_path="model",
-        registered_model_name="IrisClassifier"
+for item in models:
+
+    # Select a separate experiment for each algorithm.
+    mlflow.set_experiment(item["experiment"])
+
+    with mlflow.start_run(run_name=item["name"]):
+
+        model = item["model"]
+
+        # Train the model.
+        model.fit(X_train, y_train)
+
+        # Generate predictions and calculate accuracy.
+        predictions = model.predict(X_test)
+        accuracy = accuracy_score(y_test, predictions)
+
+        # Record parameters and metric in MLflow.
+        mlflow.log_param("algorithm", item["name"])
+        mlflow.log_param("test_size", 0.2)
+        mlflow.log_param("random_state", 42)
+        mlflow.log_metric("accuracy", accuracy)
+
+        # Log the trained model as an artifact with trusted tree types and input schema.
+        mlflow.sklearn.log_model(
+            model,
+            name="model",
+            input_example=X_train[:5],
+            skops_trusted_types=["sklearn.tree._tree.Tree"]
+        )
+
+        # Save the run details for comparison.
+        results.append({
+            "experiment": item["experiment"],
+            "name": item["name"],
+            "accuracy": accuracy,
+            "run_id": mlflow.active_run().info.run_id
+        })
+
+        print(f"{item['name']} Accuracy: {accuracy:.4f}")
+
+# Display the comparison.
+print("\nMODEL COMPARISON")
+
+for result in results:
+    print(
+        f"{result['name']}: "
+        f"{result['accuracy']:.4f}"
     )
 
-    print(f"Training complete! Accuracy: {accuracy:.2f}")
+# Select the model with the highest accuracy.
+best = max(results, key=lambda x: x["accuracy"])
+
+print("\nBEST MODEL:", best["name"])
+print("BEST ACCURACY:", best["accuracy"])
+
+# Register the best model in the MLflow Model Registry.
+mlflow.register_model(
+    model_uri=f"runs:/{best['run_id']}/model",
+    name="IrisClassifier"
+)
+
+print("\nBest model registered successfully!")
+
 ```
 
 * Refresh your browser at `http://<YOUR-SERVER-IP>:5000` to see your experiment run and your registered model (`IrisClassifier` Version `1`).
