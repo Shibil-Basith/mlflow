@@ -1,128 +1,46 @@
-# MLflow on AWS EC2 – End-to-End MLOps Demo
+# 🌸 End-to-End Machine Learning with MLflow (Beginner Guide)
 
-A hands-on MLOps demonstration that uses **one Iris flower classification use case** and two separate MLflow experiments:
-
-1. **Iris-Logistic-Regression** – Logistic Regression classifier
-2. **Iris-Random-Forest** – Random Forest classifier
-
-Both experiments use the same dataset and train/test split. MLflow records their parameters, metrics, and model artifacts. The script compares their accuracy and registers the best-performing model.
-
-The demo runs on an AWS EC2 Ubuntu instance and then serves the registered model through MLflow's model-serving API.
+Welcome! This project shows how to train a Machine Learning model, save its results neatly, and turn it into a live web service that anyone can use.
 
 ---
 
-## 1. Architecture
+## 📖 What is MLflow?
 
-```text
-                 AWS EC2 – Ubuntu
-┌─────────────────────────────────────────────────────────┐
-│                                                         │
-│  train.py                                               │
-│     │                                                   │
-│     ├── Iris-Logistic-Regression experiment             │
-│     │       └── Parameters, accuracy, model artifact    │
-│     │                                                   │
-│     └── Iris-Random-Forest experiment                   │
-│             └── Parameters, accuracy, model artifact    │
-│                          │                              │
-│                          ▼                              │
-│                  MLflow Tracking Server                 │
-│                    ├── SQLite database                  │
-│                    └── Local artifact storage           │
-│                          │                              │
-│                          ▼                              │
-│                    Model Registry                       │
-│                    └── IrisClassifier                   │
-│                          │                              │
-│                          ▼                              │
-│                  MLflow Model Serving                   │
-│                    └── Prediction API                   │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
-```
+When we build a Machine Learning model, we try many different settings to get the best accuracy. Without a tool to organize our work, we quickly lose track of which settings gave the best result, and we end up with messy folders full of files like `model_1.pkl`, `model_final.pkl`, and `model_best.pkl`.
 
-## 2. Requirements
+**MLflow** is a free tool that acts like a **smart lab notebook and control center** for Machine Learning.
 
-- AWS account
-- Ubuntu 24.04 EC2 instance (a small instance is sufficient for this demo)
-- SSH access to the instance
-- Python 3 and pip
-- Internet access to install Python packages
-
-### EC2 security group
-
-Add inbound rules for the demo ports. For classroom use, restrict the source to your own public IP or the required trusted network rather than exposing these services to everyone.
-
-| Port | Purpose | Source recommendation |
-|---|---|---|
-| 22 | SSH | Your IP only |
-| 5000 | MLflow UI and tracking API | Your IP / trusted network |
-| 1234 | Model prediction API | Your IP / trusted network |
-
-Do not expose the MLflow tracking server or prediction API publicly without appropriate authentication and network controls. The basic demo server configuration below does not add authentication or TLS.
+### Main Purposes of MLflow
+1. **Track Experiments:** Automatically saves our settings (parameters), scores (metrics), and trained models every time we run our code.
+2. **Manage Models (Model Registry):** Gives our best model a clean name and version number (for example, `IrisClassifier` Version `1`).
+3. **Deploy Models:** Turns our saved model into a live API so websites, mobile apps, or other programs can send new data and get instant predictions.
 
 ---
 
-## 3. Connect to EC2
+## 🏗️ What We Are Building in This Lab
 
-From your local machine:
+In this lab, we run **two separate servers** on our cloud machine (AWS EC2):
 
-```bash
-ssh -i your-key.pem ubuntu@EC2-PUBLIC-IP
-```
+| Server | Port | What It Does |
+| :--- | :--- | :--- |
+| **1. MLflow Tracking Server** | `5000` | **The Dashboard.** Has a web page where we can view all our training runs, compare accuracy scores, and manage saved models. |
+| **2. MLflow Model Server** | `1234` | **The Prediction Engine.** Runs in the background (no web page). It takes flower measurements and returns the predicted Iris species. |
 
-Update the instance:
+---
 
-```bash
-sudo apt update
-sudo apt upgrade -y
-```
+## 🚀 Step-by-Step Guide
 
-Install Python tools:
-
-```bash
-sudo apt install -y python3 python3-pip python3-venv
-```
-
-Check Python:
+### Step 1: Install Required Libraries
+Open your terminal and install MLflow and Scikit-Learn:
 
 ```bash
-python3 --version
-pip3 --version
-```
-
-## 4. Create the project
-
-```bash
-mkdir mlflow-demo
-cd mlflow-demo
-```
-
-Create and activate a virtual environment:
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
-pip install --upgrade pip
-pip install mlflow scikit-learn pandas numpy
-```
-
-Check MLflow:
-
-```bash
-mlflow --version
+pip install mlflow scikit-learn requests
 ```
 
 ---
 
-## 5. Start the MLflow tracking server
-
-Start the server from the project directory:
+### Step 2: Start the MLflow Tracking Server (Port 5000)
+This starts the central dashboard where all experiments and models will be stored.
 
 ```bash
 mlflow server \
@@ -132,245 +50,74 @@ mlflow server \
   --artifacts-destination ./artifacts \
   --allowed-hosts "*" \
   --cors-allowed-origins "*"
-
 ```
 
-Keep this terminal running.
-
-Open the MLflow UI in your browser:
-
-```text
-http://EC2-PUBLIC-IP:5000
-```
-
-**What these options mean:**
-
-- `--host 0.0.0.0`: makes the server listen on the EC2 network interfaces.
-- `--port 5000`: sets the MLflow UI and tracking API port.
-- `--backend-store-uri`: stores tracking metadata in a local SQLite database.
-- `--artifacts-destination`: stores model and other run artifacts in the project's local `artifacts` directory.
-
-For this demo, keep the server running while training and serving the model. The SQLite database and artifact directory are local to this EC2 instance.
-
-> **Note:** This is a classroom/demo configuration, not a production-secure MLflow deployment. Use authentication, HTTPS, access restrictions, durable storage and appropriate server configuration before using MLflow in a shared or production environment.
+* **How to view it:** Open your web browser and go to `http://<YOUR-SERVER-IP>:5000` (or `http://127.0.0.1:5000` if running locally).
+* **Keep this terminal open!**
 
 ---
 
-## 6. Create the training script
-
-Open another SSH terminal and connect to the same EC2 instance.
-
-Go to the project directory and activate the virtual environment:
+### Step 3: Train and Register the Model
+Open a **second terminal window**. Tell Python where your MLflow server is running, then run your training script (`train.py`).
 
 ```bash
-cd mlflow-demo
-source venv/bin/activate
+export MLFLOW_TRACKING_URI=http://127.0.0.1:5000
+python train.py
 ```
 
-Create `train.py`:
+#### Example `train.py` Code
+If you need a simple training script to log and register `IrisClassifier`, save this as `train.py`:
 
 ```python
 import mlflow
 import mlflow.sklearn
-
 from sklearn.datasets import load_iris
-from sklearn.model_selection import train_test_split
-from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score
 
-# Connect to the MLflow tracking server on this EC2 instance.
+# 1. Connect to the MLflow Tracking Server
 mlflow.set_tracking_uri("http://127.0.0.1:5000")
+mlflow.set_experiment("Iris-Classification")
 
-# Load the Iris dataset.
+# 2. Load data and split into train/test sets
 iris = load_iris()
-X = iris.data
-y = iris.target
-
-# Use the same train/test split for both algorithms.
 X_train, X_test, y_train, y_test = train_test_split(
-    X,
-    y,
-    test_size=0.2,
-    random_state=42
+    iris.data, iris.target, test_size=0.2, random_state=42
 )
 
-# Define two models and two separate MLflow experiments.
-models = [
-    {
-        "experiment": "Iris-Logistic-Regression",
-        "name": "LogisticRegression",
-        "model": LogisticRegression(max_iter=500)
-    },
-    {
-        "experiment": "Iris-Random-Forest",
-        "name": "RandomForest",
-        "model": RandomForestClassifier(
-            n_estimators=100,
-            random_state=42
-        )
-    }
-]
+# 3. Start an MLflow run to record everything
+with mlflow.start_run():
+    n_estimators = 100
+    model = RandomForestClassifier(n_estimators=n_estimators, random_state=42)
+    model.fit(X_train, y_train)
 
-results = []
+    # Calculate accuracy
+    predictions = model.predict(X_test)
+    accuracy = accuracy_score(y_test, predictions)
 
-for item in models:
-
-    # Select a separate experiment for each algorithm.
-    mlflow.set_experiment(item["experiment"])
-
-    with mlflow.start_run(run_name=item["name"]):
-
-        model = item["model"]
-
-        # Train the model.
-        model.fit(X_train, y_train)
-
-        # Generate predictions and calculate accuracy.
-        predictions = model.predict(X_test)
-        accuracy = accuracy_score(y_test, predictions)
-
-        # Record parameters and metric in MLflow.
-        mlflow.log_param("algorithm", item["name"])
-        mlflow.log_param("test_size", 0.2)
-        mlflow.log_param("random_state", 42)
-        mlflow.log_metric("accuracy", accuracy)
-
-        # Log the trained model as an artifact with trusted tree types and input schema.
-        mlflow.sklearn.log_model(
-            model,
-            name="model",
-            input_example=X_train[:5],
-            skops_trusted_types=["sklearn.tree._tree.Tree"]
-        )
-
-        # Save the run details for comparison.
-        results.append({
-            "experiment": item["experiment"],
-            "name": item["name"],
-            "accuracy": accuracy,
-            "run_id": mlflow.active_run().info.run_id
-        })
-
-        print(f"{item['name']} Accuracy: {accuracy:.4f}")
-
-# Display the comparison.
-print("\nMODEL COMPARISON")
-
-for result in results:
-    print(
-        f"{result['name']}: "
-        f"{result['accuracy']:.4f}"
+    # Log parameter, metric, and register the model
+    mlflow.log_param("n_estimators", n_estimators)
+    mlflow.log_metric("accuracy", accuracy)
+    mlflow.sklearn.log_model(
+        sk_model=model,
+        artifact_path="model",
+        registered_model_name="IrisClassifier"
     )
 
-# Select the model with the highest accuracy.
-best = max(results, key=lambda x: x["accuracy"])
-
-print("\nBEST MODEL:", best["name"])
-print("BEST ACCURACY:", best["accuracy"])
-
-# Register the best model in the MLflow Model Registry.
-mlflow.register_model(
-    model_uri=f"runs:/{best['run_id']}/model",
-    name="IrisClassifier"
-)
-
-print("\nBest model registered successfully!")
-
+    print(f"Training complete! Accuracy: {accuracy:.2f}")
 ```
 
-Run the training script:
-
-```bash
-python train.py
-```
-
-The script will:
-
-1. Load the Iris dataset.
-2. Split the dataset into training and testing data.
-3. Train Logistic Regression under the first experiment.
-4. Train Random Forest under the second experiment.
-5. Log parameters, accuracy and model artifacts.
-6. Compare both model results.
-7. Register the model with the higher accuracy as `IrisClassifier`.
-
-The exact accuracy and selected model are determined by the run results.
+* Refresh your browser at `http://<YOUR-SERVER-IP>:5000` to see your experiment run and your registered model (`IrisClassifier` Version `1`).
 
 ---
 
-## 7. Explore the MLflow UI
-
-Open:
-
-```text
-http://EC2-PUBLIC-IP:5000
-```
-
-You should see two separate experiments:
-
-| Experiment | Algorithm |
-|---|---|
-| Iris-Logistic-Regression | Logistic Regression |
-| Iris-Random-Forest | Random Forest |
-
-Open each experiment and explore:
-
-- Runs
-- Parameters
-- Metrics
-- Artifacts
-- Run details
-
-### Concepts to explain
-
-**Experiment:** An MLflow workspace used to organize related training runs.
-
-**Run:** One execution of a model-training process.
-
-**Parameters:** Values used to configure the training process, such as the algorithm and number of estimators.
-
-**Metrics:** Measurements used to evaluate a model, such as accuracy.
-
-**Artifacts:** Files generated during a run, including saved model files.
-
----
-
-## 8. Explore the Model Registry
-
-In the MLflow UI, open the **Models** section.
-
-Find the registered model:
-
-```text
-IrisClassifier
-```
-
-Explore:
-
-- Model name
-- Model version
-- Source run
-- Model artifacts
-
-The training script registers the best-performing model as the first available version in a fresh registry.
-
-If you run the training script again, MLflow may create another version of the registered model.
-
----
-
-## 9. Deploy the registered model
-
-In the second EC2 terminal, make sure the virtual environment is active:
+### Step 4: Serve the Model as a Live API (Port 1234)
+Now we deploy Version `1` of `IrisClassifier` so external apps can ask it for predictions. In your **second terminal**, run:
 
 ```bash
-cd mlflow-demo
-source venv/bin/activate
-```
+export MLFLOW_TRACKING_URI=http://127.0.0.1:5000
 
-Start MLflow model serving:
-
-```bash
 mlflow models serve \
   -m "models:/IrisClassifier/1" \
   --host 0.0.0.0 \
@@ -378,156 +125,43 @@ mlflow models serve \
   --env-manager local
 ```
 
-This starts a prediction API on port `1234`.
+> **💡 Why do I see `{"detail":"Not Found"}` in my browser on port `1234`?**  
+> This is completely normal! Port `1234` is an **API for software**, not a website for humans. It only listens for data sent to `/invocations` or health checks at `/ping`.
 
-If the registered model has a different version, replace `1` with the correct version.
+---
 
-The API endpoint is:
+### Step 5: Test Your Live Model (Get Predictions!)
+Open a **third terminal** (or run this from any student's laptop) to send flower measurements (`[sepal_length, sepal_width, petal_length, petal_width]`) to your live server.
 
-```text
-http://EC2-PUBLIC-IP:1234/invocations
-```
-
-## 10. Test the prediction API
-
-From your local machine or another terminal with access to EC2:
-
+#### Option A: Using `curl` in the Terminal
 ```bash
-curl -X POST http://EC2-PUBLIC-IP:1234/invocations \
+curl -X POST http://<YOUR-SERVER-IP>:1234/invocations \
   -H "Content-Type: application/json" \
-  -d '{
-    "inputs": [
-      [5.1, 3.5, 1.4, 0.2]
-    ]
-  }'
+  -d '{"inputs": [[5.1, 3.5, 1.4, 0.2]]}'
 ```
 
-A successful response should contain a prediction similar to:
+#### Option B: Using Python
+```python
+import requests
 
-```json
-{
-  "predictions": [0]
+url = "http://<YOUR-SERVER-IP>:1234/invocations"
+flower_data = {
+    "inputs": [[5.1, 3.5, 1.4, 0.2]]
 }
+
+response = requests.post(url, json=flower_data)
+print("Predicted Class:", response.json())
 ```
 
-The Iris dataset uses these class labels:
-
-| Prediction | Flower |
-|---|---|
-| 0 | Setosa |
-| 1 | Versicolor |
-| 2 | Virginica |
-
-The prediction value is the model's predicted class index.
+#### Expected Output
+```json
+{"predictions":}
+```
+*(Class `0` = Iris Setosa, `1` = Iris Versicolor, `2` = Iris Virginica)*
 
 ---
 
-## 11. Useful commands
+## ❓ Quick Troubleshooting
 
-Check whether MLflow is listening:
-
-```bash
-ss -lntp | grep 5000
-```
-
-Check whether the model API is listening:
-
-```bash
-ss -lntp | grep 1234
-```
-
-Check Python packages:
-
-```bash
-pip list
-```
-
-List project files:
-
-```bash
-ls -lah
-```
-
-Check running processes:
-
-```bash
-ps aux | grep mlflow
-```
-
-Stop a foreground MLflow server using:
-
-```text
-Ctrl + C
-```
-
----
-
-## 12. Troubleshooting
-
-| Problem | Possible solution |
-|---|---|
-| Browser cannot open port 5000 | Check the EC2 security group, instance firewall and MLflow process |
-| Connection refused | Confirm that the tracking server is running |
-| `ModuleNotFoundError` | Activate the virtual environment and install the dependencies |
-| Model not found | Check the registered model name and version |
-| Prediction API unavailable | Check port 1234 and the model-serving process |
-| Artifact loading fails | Confirm that the artifact directory is available and the MLflow server is running |
-| Permission denied | Check ownership and permissions of the project directory |
-
----
-
-## 13. Student practical tasks
-
-1. Launch an Ubuntu EC2 instance.
-2. Install Python and MLflow.
-3. Start the MLflow tracking server.
-4. Create two experiments for the same Iris classification use case.
-5. Train Logistic Regression and Random Forest models.
-6. Log parameters, metrics and artifacts.
-7. Compare the two experiments using the MLflow UI.
-8. Register the best-performing model.
-9. Deploy the registered model using MLflow model serving.
-10. Test the prediction API using curl or Postman.
-
----
-
-## 14. Key takeaways
-
-By completing this project, you have demonstrated the main MLflow workflow:
-
-```text
-Dataset
-   |
-   v
-Model Training
-   |
-   v
-Experiment Tracking
-   |
-   v
-Model Comparison
-   |
-   v
-Model Registry
-   |
-   v
-Model Serving
-   |
-   v
-Prediction API
-```
-
-**Remember:**
-
-- Experiment Tracking records model training activities.
-- Model Registry manages model versions.
-- Model Serving exposes trained models through an API.
-- AWS EC2 provides the compute environment to run this workflow.
-
-## 15. Official documentation
-
-- [MLflow Documentation](https://mlflow.org/docs/latest/)
-- [MLflow Tracking](https://mlflow.org/docs/latest/ml/tracking/)
-- [MLflow Model Registry](https://mlflow.org/docs/latest/ml/model-registry/)
-- [MLflow Model Deployment](https://mlflow.org/docs/latest/ml/deployment/)
-- [AWS EC2 Documentation](https://docs.aws.amazon.com/ec2/)
+* **Page won't load on AWS EC2:** Make sure your EC2 **Security Group** allows Inbound TCP traffic on ports **`5000`** and **`1234`**.
+* **Model not found error:** Make sure you ran `export MLFLOW_TRACKING_URI=http://127.0.0.1:5000` in the same terminal before starting `mlflow models serve`.
